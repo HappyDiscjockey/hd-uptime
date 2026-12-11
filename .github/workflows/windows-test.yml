@@ -1,0 +1,106 @@
+name: Install and uninstall the Windows setup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the published setup and its checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_RELEASE_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path in | Out-Null
+          gh release download v0.9.0 -R HappyDiscjockey/happy-discjockey `
+            --pattern 'happy-discjockey-v0.9.0-windows-x86_64-setup.exe' `
+            --pattern 'SHA256SUMS' --dir in
+          Get-ChildItem in | Format-Table Name, Length
+
+      - name: Verify the checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem in -Filter *setup.exe).FullName
+          $want = (Select-String -Path in/SHA256SUMS -Pattern 'setup\.exe$').Line.Split()[0]
+          $got = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "want $want`ngot  $got"
+          if ($got -ne $want) { throw 'SHA256 mismatch' }
+
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem in -Filter *setup.exe).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'hd-install'
+          if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+          $args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dir`""
+          $p = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          "installer exit: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw 'installer failed' }
+          $exe = Join-Path $dir 'happy-discjockey.exe'
+          if (-not (Test-Path $exe)) { throw 'missing app' }
+          $vi = (Get-Item $exe).VersionInfo
+          "product: $($vi.ProductName)"
+          "version: $($vi.ProductVersion) / $($vi.FileVersion)"
+          if ($vi.ProductVersion -notlike '0.9.0*') { throw 'wrong version' }
+          foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'content\index.json', 'content\CREDITS.txt') {
+            $p2 = Join-Path $dir $f
+            "$f : $(Test-Path $p2)"
+            if (-not (Test-Path $p2)) { throw "missing $f" }
+          }
+          $count = (Get-ChildItem (Join-Path $dir 'content') -Recurse -File).Count
+          "content files: $count"
+          Get-ChildItem $dir | Select-Object Name, Length | Format-Table -AutoSize
+          "INSTALL_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Choose a data folder with spaces
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:INSTALL_DIR 'happy-discjockey.exe'
+          $data = Join-Path $env:RUNNER_TEMP 'HD Data Test'
+          $p = Start-Process -FilePath $exe -ArgumentList "--set-data-dir `"$data`"" -Wait -PassThru
+          "exit: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw 'set-data-dir failed' }
+          $file = Join-Path $env:APPDATA 'Happy Discjockey\data\user-dir'
+          if (-not (Test-Path $file)) { throw 'missing user-dir' }
+          $stored = (Get-Content $file -Raw).TrimEnd()
+          "stored: '$stored'"
+          if ($stored -ne $data) { throw 'stored path differs' }
+          "DATA_DIR=$data" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Launch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:INSTALL_DIR 'happy-discjockey.exe'
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($app.HasExited) { throw "app exited early: $($app.ExitCode)" }
+          $app.Refresh()
+          "running pid $($app.Id), title '$($app.MainWindowTitle)'"
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 2
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = $env:INSTALL_DIR
+          $unins = Join-Path $dir 'unins000.exe'
+          $p = Start-Process -FilePath $unins -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          "uninstaller exit: $($p.ExitCode)"
+          for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep -Seconds 1 }
+          "install dir remains: $(Test-Path $dir)"
+          if (Test-Path $dir) { throw 'uninstall left files' }
+          $reg = Get-ItemProperty 'HKCU:\Software\Happy Discjockey' -ErrorAction SilentlyContinue
+          "DataDir after uninstall: $($reg.DataDir)"
+          Remove-Item -LiteralPath $env:DATA_DIR -Recurse -Force -ErrorAction SilentlyContinue
+          'PASS'
