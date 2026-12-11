@@ -1,16 +1,17 @@
 name: Serve the published setup through a temporary tunnel
 
-# The VPS reaches GitHub quickly but this workstation's route to the VPS is
-# throttled. A runner can serve the published setup through a Cloudflare quick
-# tunnel, which this workstation can pull at a few MB/s. Temporary: deleted
-# with this repository.
+# Temporary: exists only until this repository is deleted. Serves the exact
+# published setup through an account-less Cloudflare Quick Tunnel so the
+# workstation can pull it at CDN speed instead of the throttled VPS route.
+# The URL is announced in an issue the moment the tunnel is up, because a
+# running job's logs are not readable until the job ends.
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  statuses: write
+  issues: write
 
 jobs:
   serve:
@@ -43,21 +44,28 @@ jobs:
           set -euo pipefail
           cd serve
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/http.log 2>&1 &
-          /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
           URL=""
-          for i in $(seq 1 90); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1 || true)
+          for attempt in 1 2 3 4 5 6; do
+            /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
+            CF_PID=$!
+            for i in $(seq 1 60); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1 || true)
+              [ -n "$URL" ] && break
+              kill -0 "$CF_PID" 2>/dev/null || break
+              sleep 2
+            done
             [ -n "$URL" ] && break
-            sleep 2
+            kill "$CF_PID" 2>/dev/null || true
+            echo "attempt $attempt failed"
+            cat /tmp/cf.log || true
+            sleep 20
           done
           if [ -z "$URL" ]; then
-            cat /tmp/cf.log
+            echo "no tunnel after six attempts"
             exit 1
           fi
           echo "TUNNEL $URL"
-          host=${URL#https://}
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f state=success -f context=hd-tunnel -f description="$host" -f target_url="$URL" > /dev/null
-          curl -fsSI "$URL/happy-discjockey-v0.9.0-windows-x86_64-setup.exe" | head -5
+          gh issue create --title "tunnel" --body "$URL" > /dev/null
+          curl -fsSI "$URL/happy-discjockey-v0.9.0-windows-x86_64-setup.exe" | head -5 || true
           echo "serving for 45 minutes"
           sleep 2700
