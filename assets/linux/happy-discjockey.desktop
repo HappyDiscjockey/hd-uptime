@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Happy Discjockey
+Comment=Make music: patterns, a piano roll, a mixer and effects
+Exec=happy-discjockey %F
+Icon=happy-discjockey
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Sequencer;
+StartupWMClass=happy-discjockey
