@@ -1,0 +1,83 @@
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/15 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe the public site and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          title='Uptime check failing'
+          failures=''
+          check() {
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -L "$1" 2>/dev/null || true)
+            echo "$1 -> ${code:-000}"
+            if [ "$code" != '200' ]; then
+              failures="${failures}- $1 returned ${code:-no response}"$'\n'
+            fi
+          }
+          check 'https://happydiscjockey.my.id/'
+          check 'https://happydiscjockey.my.id/downloads.html'
+          check 'https://happydiscjockey.my.id/healthz'
+          check 'https://happydiscjockey.my.id/app/'
+          check 'https://www.happydiscjockey.my.id/'
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -I --max-time 20 'https://happydiscjockey.my.id/downloads/v0.9.0/happy-discjockey-v0.9.0-windows-x86_64-setup.exe' 2>/dev/null || true)
+          echo "setup HEAD -> ${code:-000}"
+          if [ "$code" != '200' ]; then
+            failures="${failures}- download HEAD returned ${code:-no response}"$'\n'
+          fi
+          end=$(echo | openssl s_client -connect happydiscjockey.my.id:443 -servername happydiscjockey.my.id 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+          if [ -n "$end" ]; then
+            days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+            echo "TLS certificate expires in $days days"
+            if [ "$days" -lt 7 ]; then
+              failures="${failures}- TLS certificate expires in $days days"$'\n'
+            fi
+          else
+            echo 'could not read the TLS certificate'
+            failures="${failures}- could not read the TLS certificate"$'\n'
+          fi
+          number=$(gh issue list -R "$REPO" --state open --limit 100 --json number,title --jq '.[] | select(.title == "'"$title"'") | .number' | head -1)
+          if [ -n "$failures" ]; then
+            body=$(printf 'The probe failed at %s.\n\n%b' "$(date -u +%FT%TZ)" "$failures")
+            if [ -z "$number" ]; then
+              gh issue create -R "$REPO" --title "$title" --body "$body"
+            else
+              gh issue comment -R "$REPO" "$number" --body "$body"
+            fi
+            exit 1
+          fi
+          if [ -n "$number" ]; then
+            gh issue close -R "$REPO" "$number" --comment "Recovered at $(date -u +%FT%TZ)."
+          fi
+          echo 'ALL PROBES PASSED'
+
+  heartbeat:
+    if: github.event.schedule == '0 4 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Touch the repository so scheduled runs are not disabled
+        run: |
+          date -u +%FT%TZ > heartbeat.txt
+          git config user.name 'Happy Discjockey'
+          git config user.email 'release@happydiscjockey.my.id'
+          git add heartbeat.txt
+          git commit -m 'Heartbeat [skip ci]'
+          git push
