@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 env:
-  BASE: https://happydiscjockey.my.id/downloads/v0.9.0
+  PAYLOADS: https://github.com/HappyDiscjockey/hd-installer-harness/releases/download/v0.9.0-payloads
   VERSION: 0.9.0
   TAG: v0.9.0
 
@@ -40,7 +40,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force payload, out | Out-Null
-          $url = "$env:BASE/happy-discjockey-v$env:VERSION-windows-x86_64.zip"
+          $url = "$env:PAYLOADS/happy-discjockey-v$env:VERSION-windows-x86_64.zip"
           Invoke-WebRequest -UseBasicParsing $url -OutFile payload.zip
           Expand-Archive payload.zip -DestinationPath payload
       - name: Build the installer
@@ -72,8 +72,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work out
-          curl -fL --retry 3 -o full.zip "$BASE/happy-discjockey-v$VERSION-windows-x86_64.zip"
-          curl -fL --retry 3 -o no-sounds.tar.gz "$BASE/happy-discjockey-v$VERSION-linux-x86_64-no-sounds.tar.gz"
+          curl -fL --retry 3 -o full.zip "$PAYLOADS/happy-discjockey-v$VERSION-windows-x86_64.zip"
+          curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/linux-x86_64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-linux-x86_64/"
@@ -99,8 +99,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work out
-          curl -fL --retry 3 -o full.zip "$BASE/happy-discjockey-v$VERSION-windows-x86_64.zip"
-          curl -fL --retry 3 -o no-sounds.tar.gz "$BASE/happy-discjockey-v$VERSION-linux-aarch64-no-sounds.tar.gz"
+          curl -fL --retry 3 -o full.zip "$PAYLOADS/happy-discjockey-v$VERSION-windows-x86_64.zip"
+          curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/linux-aarch64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-linux-aarch64/"
@@ -125,8 +125,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work out
-          curl -fL --retry 3 -o full.zip "$BASE/happy-discjockey-v$VERSION-windows-x86_64.zip"
-          curl -fL --retry 3 -o no-sounds.tar.gz "$BASE/happy-discjockey-v$VERSION-macos-arm64-no-sounds.tar.gz"
+          curl -fL --retry 3 -o full.zip "$PAYLOADS/happy-discjockey-v$VERSION-windows-x86_64.zip"
+          curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/macos-arm64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-macos-arm64/"
