@@ -76,6 +76,7 @@ jobs:
           curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/linux-x86_64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
+          cp -a "work/happy-discjockey-v$VERSION-linux-x86_64" "work/happy-discjockey-v$VERSION-linux-x86_64-no-sounds"
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-linux-x86_64/"
       - name: Build the packages
         run: |
@@ -103,6 +104,7 @@ jobs:
           curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/linux-aarch64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
+          cp -a "work/happy-discjockey-v$VERSION-linux-aarch64" "work/happy-discjockey-v$VERSION-linux-aarch64-no-sounds"
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-linux-aarch64/"
       - name: Build the packages
         run: |
@@ -129,6 +131,7 @@ jobs:
           curl -fL --retry 3 -o no-sounds.tar.gz "$PAYLOADS/macos-arm64-ns.tar.gz"
           unzip -q full.zip -d work
           tar xzf no-sounds.tar.gz -C work
+          cp -a "work/happy-discjockey-v$VERSION-macos-arm64" "work/happy-discjockey-v$VERSION-macos-arm64-no-sounds"
           cp -a "work/happy-discjockey-v$VERSION-windows-x86_64/content" "work/happy-discjockey-v$VERSION-macos-arm64/"
       - name: Build the disk images
         run: |
