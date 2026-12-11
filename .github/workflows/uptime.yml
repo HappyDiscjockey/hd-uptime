@@ -5,6 +5,11 @@ on:
     - cron: "*/15 * * * *"
     - cron: "0 4 1 * *"
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Add a known-missing URL to test the alerting path
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,6 +41,9 @@ jobs:
           check 'https://happydiscjockey.my.id/healthz'
           check 'https://happydiscjockey.my.id/app/'
           check 'https://www.happydiscjockey.my.id/'
+          if [ '${{ inputs.simulate_failure }}' = 'true' ]; then
+            check 'https://happydiscjockey.my.id/uptime-probe-must-404'
+          fi
           code=$(curl -sS -o /dev/null -w '%{http_code}' -I --max-time 20 'https://happydiscjockey.my.id/downloads/v0.9.0/happy-discjockey-v0.9.0-windows-x86_64-setup.exe' 2>/dev/null || true)
           echo "setup HEAD -> ${code:-000}"
           if [ "$code" != '200' ]; then
