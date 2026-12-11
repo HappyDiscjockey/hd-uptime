@@ -65,7 +65,7 @@ jobs:
             exit 1
           fi
           echo "TUNNEL $URL"
-          gh issue create --title "tunnel" --body "$URL" > /dev/null
+          gh issue create -R "$GITHUB_REPOSITORY" --title "tunnel" --body "$URL" > /dev/null
           curl -fsSI "$URL/happy-discjockey-v0.9.0-windows-x86_64-setup.exe" | head -5 || true
           echo "serving for 45 minutes"
           sleep 2700
