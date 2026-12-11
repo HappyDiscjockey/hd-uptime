@@ -34,7 +34,8 @@ jobs:
           unzip -q in/happy-discjockey-web-0.9.0.zip -d web
           for name in linux-x86_64 macos-arm64; do
             archive="in/happy-discjockey-v0.9.0-$name-no-sounds.tar.gz"
-            top=$(tar tzf "$archive" | head -1 | cut -d/ -f1)
+            top=$(tar tzf "$archive" | sed -n '1s|/.*||p')
+            test -n "$top"
             echo "archive top folder: $top"
             tar xzf "$archive"
             dir="happy-discjockey-v0.9.0-$name"
@@ -45,7 +46,7 @@ jobs:
             cp -a web/happy-discjockey-web-0.9.0/content "$dir/"
             find "$dir/content" -name '*.gz' -delete
             test -s "$dir/content/index.json"
-            test "$(find "$dir/content" -type f | wc -l)" = 151
+            test "$(find "$dir/content" -type f | wc -l | tr -d ' ')" = 151
             tar czf "/tmp/happy-discjockey-v0.9.0-$name.tar.gz" "$dir"
             ls -l "/tmp/happy-discjockey-v0.9.0-$name.tar.gz"
             rm -rf "$dir"
@@ -86,7 +87,7 @@ jobs:
           cp -a web/happy-discjockey-web-0.9.0/content "$app/"
           find "$app/content" -name '*.gz' -delete
           test -s "$app/content/index.json"
-          test "$(find "$app/content" -type f | wc -l)" = 151
+          test "$(find "$app/content" -type f | wc -l | tr -d ' ')" = 151
           df -h .
           codesign --force --sign - --timestamp=none "$app"
           zip -qry ../happy-discjockey-ios-0.9.0.ipa Payload
