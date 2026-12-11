@@ -46,10 +46,15 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'installer failed' }
           $exe = Join-Path $dir 'happy-discjockey.exe'
           if (-not (Test-Path $exe)) { throw 'missing app' }
+          $setupVi = (Get-Item $setup).VersionInfo
+          "setup version: $($setupVi.ProductVersion)"
+          if ($setupVi.ProductVersion -notlike '0.9.0*') { throw 'wrong setup version' }
           $vi = (Get-Item $exe).VersionInfo
-          "product: $($vi.ProductName)"
-          "version: $($vi.ProductVersion) / $($vi.FileVersion)"
-          if ($vi.ProductVersion -notlike '0.9.0*') { throw 'wrong version' }
+          "app version: '$($vi.ProductVersion)' / '$($vi.FileVersion)' (not embedded)"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D49E6931-79CA-471C-AEC4-AD41B478A04F}_is1'
+          $display = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion
+          "installed DisplayVersion: $display"
+          if ($display -notlike '0.9.0*') { throw 'wrong installed version' }
           foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'content\index.json', 'content\CREDITS.txt') {
             $p2 = Join-Path $dir $f
             "$f : $(Test-Path $p2)"

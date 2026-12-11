@@ -27,7 +27,7 @@ jobs:
           chmod 600 ~/.ssh/id_relay
           ssh-keyscan -H 43.163.104.172 >> ~/.ssh/known_hosts 2>/dev/null
           VPS="ubuntu@43.163.104.172"
-          SSH="ssh -i $HOME/.ssh/id_relay -o BatchMode=yes $VPS"
+          SSH="ssh -n -i $HOME/.ssh/id_relay -o BatchMode=yes $VPS"
 
           $SSH 'pgrep -af "^python3 /tmp/hd_download2[.]py$" && exit 1 || true; mkdir -p /tmp/hd_relay; df -h /tmp | tail -1'
           $SSH 'cat /tmp/hd_need.txt' > need.txt
@@ -41,11 +41,11 @@ jobs:
             echo "== $name"
             rm -f "in/$name"
             gh release download v0.9.0 -R HappyDiscjockey/happy-discjockey \
-              --pattern "$name" --dir in
+              --pattern "$name" --dir in < /dev/null
             size=$(stat -c%s "in/$name")
             total=$((total + size))
             start=$(date +%s)
-            scp -i "$HOME/.ssh/id_relay" -o BatchMode=yes "in/$name" "$VPS:/tmp/hd_relay/$name"
+            scp -i "$HOME/.ssh/id_relay" -o BatchMode=yes "in/$name" "$VPS:/tmp/hd_relay/$name" < /dev/null
             end=$(date +%s)
             echo "copied $size bytes in $((end - start))s"
             $SSH "set -e; cd /tmp/hd_relay; awk -v n='$name' '\$2 == n' /tmp/hd_dl2/SHA256SUMS > /tmp/one.sum; sha256sum -c /tmp/one.sum; mv '$name' /tmp/hd_dl2/'$name'; rm -f /tmp/hd_dl2/'$name'.part /tmp/one.sum"
