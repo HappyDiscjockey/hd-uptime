@@ -1,0 +1,103 @@
+name: Publish installers to the private release
+
+# One-off: the harness holds the eight verified installers and the rebuilt web
+# demo. This copies them into HappyDiscjockey/happy-discjockey's v0.9.0
+# release inside GitHub, builds the full sound library archive from the web
+# demo's content/ (same 303 entries as the repaired archive), replaces the
+# stale sounds asset, and rebuilds SHA256SUMS from the API digests.
+# Deleted together with this temporary repository.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the installers and the web demo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download v0.9.0-installers -R "$GITHUB_REPOSITORY" \
+            --pattern '*.exe' --pattern '*.deb' --pattern '*.run' --pattern '*.dmg' --dir dist
+          gh release download v0.9.0-payloads -R "$GITHUB_REPOSITORY" \
+            --pattern 'happy-discjockey-web-0.9.0.zip' --dir dist
+          ls -l dist
+          test "$(ls dist | wc -l)" = 9
+      - name: Upload the installers and web demo to the private release
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload v0.9.0 -R HappyDiscjockey/happy-discjockey dist/* --clobber
+      - name: Build the full sound library from the web content
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          unzip -q dist/happy-discjockey-web-0.9.0.zip -d web
+          cd web/happy-discjockey-web-0.9.0
+          test -f content/index.json
+          grep -q 'Happy Discjockey' content/index.json
+          test "$(find content -type f | wc -l)" = 301
+          ! grep -rqi 'honeydew' content/index.json
+          zip -qr /tmp/happy-discjockey-v0.9.0-sounds.zip content
+          unzip -t /tmp/happy-discjockey-v0.9.0-sounds.zip | tail -1
+          ls -l /tmp/happy-discjockey-v0.9.0-sounds.zip
+          gh release upload v0.9.0 -R HappyDiscjockey/happy-discjockey \
+            /tmp/happy-discjockey-v0.9.0-sounds.zip --clobber
+      - name: Rebuild SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess, time
+          repo = 'HappyDiscjockey/happy-discjockey'
+          def assets():
+              out = subprocess.check_output(
+                  ['gh', 'release', 'view', 'v0.9.0', '-R', repo, '--json', 'assets'],
+                  env=os.environ)
+              return json.loads(out)['assets']
+          for _ in range(60):
+              a = assets()
+              missing = [x['name'] for x in a if not x.get('digest', '').startswith('sha256:')]
+              if not missing:
+                  break
+              print('waiting for digests:', missing, flush=True)
+              time.sleep(10)
+          else:
+              raise SystemExit('digest timeout')
+          lines = sorted(
+              f"{x['digest'][7:]}  {x['name']}"
+              for x in a
+              if x['name'] != 'SHA256SUMS' and x.get('digest', '').startswith('sha256:'))
+          with open('/tmp/SHA256SUMS', 'w') as f:
+              f.write('\n'.join(lines) + '\n')
+          print(f'{len(lines)} lines, {len(a)} assets')
+          PY
+          gh release upload v0.9.0 -R HappyDiscjockey/happy-discjockey /tmp/SHA256SUMS --clobber
+      - name: Summary
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view v0.9.0 -R HappyDiscjockey/happy-discjockey --json assets > /tmp/assets.json
+          python3 - <<'PY'
+          import json
+          a = json.load(open('/tmp/assets.json'))['assets']
+          print(f"assets: {len(a)}, bytes: {sum(x['size'] for x in a):,}")
+          sums = [x for x in a if x['name'] == 'SHA256SUMS']
+          print(f"SHA256SUMS: {sums[0]['size']} bytes")
+          for x in sorted(a, key=lambda y: y['name']):
+              print(f"  {x['size']:>13,}  {x['name']}")
+          assert len(a) == 35, len(a)
+          lines = sum(64 + 2 + len(x['name']) + 1 for x in a if x['name'] != 'SHA256SUMS')
+          assert sums[0]['size'] == lines, (sums[0]['size'], lines)
+          PY
