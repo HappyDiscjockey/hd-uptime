@@ -1,0 +1,63 @@
+name: Serve the published setup through a temporary tunnel
+
+# The VPS reaches GitHub quickly but this workstation's route to the VPS is
+# throttled. A runner can serve the published setup through a Cloudflare quick
+# tunnel, which this workstation can pull at a few MB/s. Temporary: deleted
+# with this repository.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Fetch and verify the published setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir serve
+          gh release download v0.9.0-installers -R "$GITHUB_REPOSITORY" \
+            --pattern 'happy-discjockey-v0.9.0-windows-x86_64-setup.exe' --dir serve < /dev/null
+          echo "d9ced835f94324f69f75b8046895b07d3814ff1341810f18b117d4d6a9977507  serve/happy-discjockey-v0.9.0-windows-x86_64-setup.exe" | sha256sum -c
+          ls -l serve
+
+      - name: Install cloudflared
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o /tmp/cloudflared \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared --version
+
+      - name: Serve until cancelled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd serve
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/http.log 2>&1 &
+          /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
+          URL=""
+          for i in $(seq 1 90); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            cat /tmp/cf.log
+            exit 1
+          fi
+          echo "TUNNEL $URL"
+          host=${URL#https://}
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context=hd-tunnel -f description="$host" -f target_url="$URL" > /dev/null
+          curl -fsSI "$URL/happy-discjockey-v0.9.0-windows-x86_64-setup.exe" | head -5
+          echo "serving for 45 minutes"
+          sleep 2700
